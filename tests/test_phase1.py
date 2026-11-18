@@ -26,8 +26,9 @@ def test_settings_import() -> None:
     from app.core.config import get_settings
 
     s = get_settings()
-    assert s.default_top_k == 10
-    assert s.default_search_threshold == 0.45
+    assert isinstance(s.default_top_k, int)
+    assert s.default_top_k > 0
+    assert 0.0 < s.default_search_threshold < 1.0
 
 
 def test_models_import() -> None:

@@ -33,6 +33,15 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:3000,http://localhost:8081"
 
+    # Face engine
+    insightface_model: str = "buffalo_l"
+    insightface_root: str = "./data/models"
+    face_min_size: int = 40          # pixels — smaller faces are skipped
+    face_quality_threshold: float = 0.5   # detection confidence threshold
+    image_max_pixels: int = 4_000_000     # resize if larger (~2000x2000)
+    upload_max_bytes: int = 10 * 1024 * 1024  # 10 MB
+    blur_threshold: float = 80.0     # Laplacian variance below this = blurry
+
     @field_validator("secret_key")
     @classmethod
     def secret_key_not_default(cls, v: str) -> str:
