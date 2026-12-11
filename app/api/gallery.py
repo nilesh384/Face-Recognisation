@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.db.models import User
 from app.schemas.gallery import (
     DeleteResponse,
     IdentityCreate,
@@ -14,6 +15,7 @@ from app.schemas.gallery import (
     IdentityResponse,
 )
 from app.services import gallery as gallery_svc
+from app.services.auth import get_current_user
 from app.services.dependencies import get_face_engine
 from app.services.face_engine import FaceEngine, MultipleFacesError, NoFaceError
 from app.services.image_utils import UploadError, validate_and_decode
@@ -26,6 +28,7 @@ router = APIRouter(prefix="/gallery", tags=["gallery"])
 async def create_identity(
     data: IdentityCreate,
     db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
 ) -> IdentityResponse:
     identity = await gallery_svc.create_identity(db, data)
     return IdentityResponse(
@@ -43,6 +46,7 @@ async def list_identities(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
 ) -> IdentityListResponse:
     identities, total = await gallery_svc.list_identities(db, page, page_size)
     items = []
@@ -65,6 +69,7 @@ async def list_identities(
 async def get_identity(
     identity_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
 ) -> IdentityResponse:
     identity = await gallery_svc.get_identity(db, identity_id)
     if identity is None:
@@ -86,6 +91,7 @@ async def add_image_to_identity(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     engine: FaceEngine = Depends(get_face_engine),
+    _: User = Depends(get_current_user),
 ) -> dict:
     """Upload an image, extract its embedding, and attach it to an identity."""
     identity = await gallery_svc.get_identity(db, identity_id)
@@ -130,6 +136,7 @@ async def add_image_to_identity(
 async def delete_identity(
     identity_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
 ) -> DeleteResponse:
     """Delete-my-data: removes identity, all embeddings, and all images."""
     identity = await gallery_svc.get_identity(db, identity_id)

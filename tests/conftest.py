@@ -38,3 +38,10 @@ async def client(db_session: AsyncSession):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()
+
+
+async def get_auth_token(client: AsyncClient, email: str = "test@example.com", password: str = "testpass123") -> str:
+    """Register a user and return a Bearer token."""
+    await client.post("/auth/register", json={"email": email, "password": password})
+    resp = await client.post("/auth/token", data={"username": email, "password": password})
+    return resp.json()["access_token"]
