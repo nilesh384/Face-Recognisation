@@ -34,6 +34,10 @@ class NoFaceError(ValueError):
     """Raised when no face passes quality filters."""
 
 
+class MultipleFacesError(ValueError):
+    """Raised when a caller requires exactly one usable face."""
+
+
 class FaceEngine:
     """Thread-safe singleton. Call FaceEngine.get() to obtain the instance."""
 
@@ -168,6 +172,19 @@ class FaceEngine:
                 f"face_index={face_index} requested but only {len(embeddings)} face(s) found."
             )
         return embeddings[face_index]
+
+    def embed_one(self, image: np.ndarray) -> np.ndarray:
+        """Return an embedding only when exactly one detectable face is present."""
+        faces = self.detect(image)
+        if len(faces) > 1:
+            raise MultipleFacesError(
+                f"Expected exactly one usable face, found {len(faces)}."
+            )
+        if not faces:
+            raise NoFaceError("No usable face found in the image.")
+
+        embeddings = self.embed(image)
+        return embeddings[0]
 
     # ------------------------------------------------------------------
     # Helpers

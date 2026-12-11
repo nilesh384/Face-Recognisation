@@ -46,8 +46,10 @@ def create_app() -> FastAPI:
     )
 
     from app.api.detect import router as detect_router
+    from app.api.gallery import router as gallery_router
     app.include_router(health_router)
     app.include_router(detect_router)
+    app.include_router(gallery_router)
 
     return app
 

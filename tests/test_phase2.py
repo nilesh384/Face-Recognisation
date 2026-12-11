@@ -194,6 +194,39 @@ def test_embed_single_wrong_index_raises() -> None:
             engine.embed_single(image, face_index=5)
 
 
+def test_embed_one_rejects_multiple_usable_faces() -> None:
+    from app.services.face_engine import MultipleFacesError
+
+    engine = _make_engine_with_mock_app(
+        [_make_mock_face(0.99), _make_mock_face(0.98, bbox=[120.0, 10.0, 220.0, 110.0])]
+    )
+    image = np.zeros((240, 240, 3), dtype=np.uint8)
+    with mock.patch("app.services.face_engine.get_settings") as m, \
+         mock.patch("app.services.face_engine._is_blurry", return_value=False):
+        cfg = mock.MagicMock()
+        cfg.face_quality_threshold = 0.5
+        cfg.face_min_size = 40
+        cfg.blur_threshold = 80.0
+        m.return_value = cfg
+        with pytest.raises(MultipleFacesError, match="found 2"):
+            engine.embed_one(image)
+
+
+def test_embed_one_returns_embedding_for_single_face() -> None:
+    engine = _make_engine_with_mock_app([_make_mock_face(0.99)])
+    image = np.zeros((200, 200, 3), dtype=np.uint8)
+    with mock.patch("app.services.face_engine.get_settings") as m, \
+         mock.patch("app.services.face_engine._is_blurry", return_value=False):
+        cfg = mock.MagicMock()
+        cfg.face_quality_threshold = 0.5
+        cfg.face_min_size = 40
+        cfg.blur_threshold = 80.0
+        m.return_value = cfg
+        embedding = engine.embed_one(image)
+
+    assert embedding.shape == (512,)
+
+
 def test_l2_normalize_unit_vector() -> None:
     from app.services.face_engine import _l2_normalize
 
