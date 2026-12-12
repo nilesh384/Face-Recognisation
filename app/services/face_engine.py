@@ -1,11 +1,7 @@
-"""FaceEngine: singleton wrapping InsightFace buffalo_l.
-
-Exposes:
-    detect(image)  -> list[DetectedFace]
-    embed(image)   -> list[np.ndarray]  (L2-normalised 512-d vectors)
-"""
+"""FaceEngine: singleton wrapping InsightFace buffalo_l."""
 from __future__ import annotations
 
+import asyncio
 import threading
 from dataclasses import dataclass, field
 
@@ -16,6 +12,16 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+
+# Semaphore caps concurrent CPU inference tasks across all async workers
+_inference_sem: asyncio.Semaphore | None = None
+
+
+def get_inference_semaphore() -> asyncio.Semaphore:
+    global _inference_sem
+    if _inference_sem is None:
+        _inference_sem = asyncio.Semaphore(get_settings().face_engine_concurrency)
+    return _inference_sem
 
 
 @dataclass

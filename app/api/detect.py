@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
+from app.db.models import User
 from app.schemas.face import DetectedFaceSchema, DetectResponse
+from app.services.auth import get_current_user, require_role
 from app.services.dependencies import get_face_engine
 from app.services.face_engine import FaceEngine
 from app.services.image_utils import UploadError, validate_and_decode
@@ -19,6 +21,7 @@ router = APIRouter(prefix="/detect", tags=["face-engine"])
 async def detect_faces(
     file: UploadFile = File(...),
     engine: FaceEngine = Depends(get_face_engine),
+    _: User = Depends(require_role("admin")),
 ) -> DetectResponse:
     data = await file.read()
     try:

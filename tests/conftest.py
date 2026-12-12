@@ -10,8 +10,15 @@ from app.db.models import Base
 from app.db.session import get_db
 from app.main import app
 
-# Use SQLite in-memory for tests (no pgvector needed for Phase 1 model tests)
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """Clear slowapi in-memory storage between tests to avoid cross-test 429s."""
+    from app.core.limiter import limiter
+    limiter._storage.reset()
+    yield
 
 
 @pytest_asyncio.fixture
@@ -19,7 +26,6 @@ async def db_session():
     """In-memory SQLite session for unit tests that don't need pgvector."""
     engine = create_async_engine(TEST_DB_URL, echo=False)
     async with engine.begin() as conn:
-        # SQLite doesn't support pgvector; skip vector column tables
         await conn.run_sync(Base.metadata.create_all)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as session:

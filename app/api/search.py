@@ -5,16 +5,17 @@ import asyncio
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.limiter import limiter
 from app.db.models import User
 from app.db.session import get_db
 from app.schemas.search import SearchMatch, SearchResponse
 from app.services.auth import get_current_user
 from app.services.dependencies import get_face_engine
-from app.services.face_engine import FaceEngine, NoFaceError
+from app.services.face_engine import FaceEngine, NoFaceError, get_inference_semaphore
 from app.services.image_utils import UploadError, validate_and_decode
 from app.services.search import (
     RawMatch,
@@ -29,7 +30,9 @@ router = APIRouter(prefix="/search", tags=["search"])
 
 
 @router.post("", response_model=SearchResponse)
+@limiter.limit(get_settings().search_rate_limit)
 async def search_faces(
+    request: Request,
     file: UploadFile = File(..., description="Image containing the face to search"),
     face_index: int = Form(0, ge=0, description="Which face to use if multiple detected"),
     top_k: int = Form(10, ge=1, le=100),
@@ -42,14 +45,12 @@ async def search_faces(
     settings = get_settings()
     effective_threshold = threshold if threshold is not None else settings.default_search_threshold
 
-    # 1. Validate + decode upload
     data = await file.read()
     try:
         image = validate_and_decode(data)
     except UploadError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
-    # 2. Detect all faces first so we can report faces_detected
     detected = engine.detect(image)
     faces_detected = len(detected)
 
@@ -65,22 +66,16 @@ async def search_faces(
             detail=f"face_index={face_index} requested but only {faces_detected} face(s) detected.",
         )
 
-    # 3. Extract embedding for the chosen face (run in thread pool — CPU heavy)
     loop = asyncio.get_event_loop()
-    try:
-        embedding = await loop.run_in_executor(
-            None, engine.embed_single, image, face_index
-        )
-    except NoFaceError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    sem = get_inference_semaphore()
+    async with sem:
+        try:
+            embedding = await loop.run_in_executor(None, engine.embed_single, image, face_index)
+        except NoFaceError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
-    # 4. Save query image (non-blocking)
     query_image_id = await save_query_image(db, data, current_user.id)
-
-    # 5. Query pgvector
     matches = await vector_search(db, embedding, top_k, effective_threshold)
-
-    # 6. Persist search record
     search = await save_search(
         db,
         user_id=current_user.id,
@@ -93,10 +88,8 @@ async def search_faces(
         query_image_id=query_image_id,
     )
 
-    # 7. Build response
     storage = get_storage()
     matched = len(matches) > 0
-
     result_items = [
         SearchMatch(
             rank=i + 1,

@@ -36,17 +36,33 @@ class Settings(BaseSettings):
     # Face engine
     insightface_model: str = "buffalo_l"
     insightface_root: str = "./data/models"
-    face_min_size: int = 40          # pixels — smaller faces are skipped
-    face_quality_threshold: float = 0.5   # detection confidence threshold
-    image_max_pixels: int = 4_000_000     # resize if larger (~2000x2000)
-    upload_max_bytes: int = 10 * 1024 * 1024  # 10 MB
-    blur_threshold: float = 20.0     # Laplacian variance below this = blurry
+    face_min_size: int = 40
+    face_quality_threshold: float = 0.5
+    image_max_pixels: int = 4_000_000
+    upload_max_bytes: int = 10 * 1024 * 1024
+    blur_threshold: float = 20.0
+    face_engine_concurrency: int = 4   # max parallel CPU inference tasks
+
+    # DB pool
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout: int = 30
+
+    # Cache TTLs (seconds)
+    gallery_cache_ttl: int = 60
+    identity_cache_ttl: int = 120
+
+    # Rate limits (requests per minute)
+    search_rate_limit: str = "30/minute"
+    auth_rate_limit: str = "10/minute"
 
     @field_validator("secret_key")
     @classmethod
     def secret_key_not_default(cls, v: str) -> str:
-        if v == "change-me" and False:  # relaxed for dev; tighten in prod
-            raise ValueError("SECRET_KEY must be set")
+        if v == "change-me":
+            raise ValueError("SECRET_KEY must be changed from the default value")
+        if len(v) < 32:
+            raise ValueError("SECRET_KEY must be at least 32 characters")
         return v
 
     @property

@@ -1,6 +1,8 @@
 """Phase 7: Auth + Security tests."""
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from httpx import AsyncClient
 
@@ -128,13 +130,35 @@ async def test_create_case_with_token(client: AsyncClient):
 # Admin role
 # ---------------------------------------------------------------------------
 
-async def test_admin_register_and_login(client: AsyncClient):
-    resp = await client.post("/auth/register", json={"email": "admin@example.com", "password": "adminpass", "role": "admin"})
+async def test_non_admin_cannot_register_admin(client: AsyncClient):
+    """Unauthenticated users cannot self-assign admin role."""
+    resp = await client.post("/auth/register", json={"email": "badactor@example.com", "password": "p", "role": "admin"})
+    assert resp.status_code == 403
+
+
+async def test_admin_can_create_admin(client: AsyncClient, db_session):
+    """An existing admin can create another admin account."""
+    from app.core.security import hash_password
+    from app.db.models import User
+
+    # Insert admin directly into test DB (simulates create_admin.py)
+    admin = User(
+        id=uuid.uuid4(),
+        email="superadmin@example.com",
+        hashed_password=hash_password("adminpass"),
+        role="admin",
+    )
+    db_session.add(admin)
+    await db_session.commit()
+
+    token_resp = await client.post("/auth/token", data={"username": "superadmin@example.com", "password": "adminpass"})
+    assert token_resp.status_code == 200
+    admin_token = token_resp.json()["access_token"]
+
+    resp = await client.post(
+        "/auth/register",
+        json={"email": "admin2@example.com", "password": "adminpass2", "role": "admin"},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
     assert resp.status_code == 201
     assert resp.json()["role"] == "admin"
-
-    token_resp = await client.post("/auth/token", data={"username": "admin@example.com", "password": "adminpass"})
-    assert token_resp.status_code == 200
-
-    me_resp = await client.get("/auth/me", headers={"Authorization": f"Bearer {token_resp.json()['access_token']}"})
-    assert me_resp.json()["role"] == "admin"

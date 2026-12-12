@@ -7,10 +7,13 @@ from app.core.config import get_settings
 
 def _make_engine():
     settings = get_settings()
-    return create_async_engine(
-        settings.database_url,
-        pool_pre_ping=True,
-    )
+    kwargs: dict = {"pool_pre_ping": True}
+    # asyncpg supports pool sizing; aiosqlite (tests) does not
+    if not settings.database_url.startswith("sqlite"):
+        kwargs["pool_size"] = settings.db_pool_size
+        kwargs["max_overflow"] = settings.db_max_overflow
+        kwargs["pool_timeout"] = settings.db_pool_timeout
+    return create_async_engine(settings.database_url, **kwargs)
 
 
 engine = _make_engine()

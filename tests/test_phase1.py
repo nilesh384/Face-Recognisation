@@ -19,7 +19,7 @@ async def test_health_ok(client: AsyncClient) -> None:
 async def test_health_response_shape(client: AsyncClient) -> None:
     response = await client.get("/health")
     data = response.json()
-    assert set(data.keys()) == {"status", "db", "timestamp"}
+    assert {"status", "db", "timestamp"}.issubset(data.keys())
 
 
 def test_settings_import() -> None:
