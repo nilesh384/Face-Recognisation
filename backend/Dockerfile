@@ -17,7 +17,7 @@ FROM python:3.11-slim AS runtime
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 libgomp1 libxcb1 curl && \
+    libpq5 libgomp1 libxcb1 libgl1 libglib2.0-0 curl && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy installed packages from builder
