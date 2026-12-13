@@ -22,8 +22,8 @@ services:
     build: .
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://face:face@postgres:5432/facedb
-      DATABASE_SYNC_URL: postgresql+psycopg2://face:face@postgres:5432/facedb
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-face}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-facedb}
+      DATABASE_SYNC_URL: postgresql+psycopg2://${POSTGRES_USER:-face}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-facedb}
     depends_on:
       postgres:
         condition: service_healthy
@@ -39,8 +39,8 @@ services:
       - "8000:8000"
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://face:face@postgres:5432/facedb
-      DATABASE_SYNC_URL: postgresql+psycopg2://face:face@postgres:5432/facedb
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-face}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-facedb}
+      DATABASE_SYNC_URL: postgresql+psycopg2://${POSTGRES_USER:-face}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-facedb}
       APP_ENV: production
     depends_on:
       postgres:
