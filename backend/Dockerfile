@@ -26,6 +26,9 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 
 COPY . .
 
+RUN SECRET_KEY=face-search-image-import-check-key-0123456789 \
+    python -c "import app.main; import insightface; from insightface.app import FaceAnalysis; import scripts.ingest_dataset; import scripts.evaluate"
+
 RUN adduser --disabled-password --gecos "" appuser && \
     mkdir -p /app/data/images /app/data/models && \
     chown -R appuser:appuser /app
