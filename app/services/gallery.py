@@ -11,10 +11,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.db.models import FaceEmbedding, Identity, Image
-from app.schemas.gallery import IdentityCreate
+from app.schemas.gallery import IdentityCreate, IdentityUpdate, PersonDetails
 from app.storage.local import get_storage
 
 logger = get_logger(__name__)
+
+
+def _details_to_metadata(details: PersonDetails | None) -> dict | None:
+    if details is None:
+        return None
+    return details.model_dump(mode="json", exclude_none=True, exclude_unset=True)
+
+
+def details_from_identity(identity: Identity) -> PersonDetails | None:
+    if not identity.metadata_:
+        return None
+    try:
+        return PersonDetails.model_validate(identity.metadata_)
+    except Exception:
+        return None
 
 
 async def create_identity(db: AsyncSession, data: IdentityCreate) -> Identity:
@@ -22,12 +37,34 @@ async def create_identity(db: AsyncSession, data: IdentityCreate) -> Identity:
         name=data.name,
         source=data.source,
         consent_status=data.consent_status,
-        metadata_=data.metadata,
+        metadata_=_details_to_metadata(data.details),
     )
     db.add(identity)
     await db.commit()
     await db.refresh(identity)
     logger.info("identity_created", identity_id=str(identity.id), name=identity.name)
+    return identity
+
+
+async def update_identity(db: AsyncSession, identity: Identity, data: IdentityUpdate) -> Identity:
+    if data.name is not None:
+        identity.name = data.name
+    if data.source is not None:
+        identity.source = data.source
+    if data.consent_status is not None:
+        identity.consent_status = data.consent_status
+    if data.details is not None:
+        # Merge supplied fields so omitted values are preserved and explicit nulls clear fields.
+        existing = dict(identity.metadata_ or {})
+        updates = data.details.model_dump(mode="json", exclude_unset=True)
+        for key, value in updates.items():
+            if value is None:
+                existing.pop(key, None)
+            else:
+                existing[key] = value
+        identity.metadata_ = existing or None
+    await db.commit()
+    await db.refresh(identity)
     return identity
 
 

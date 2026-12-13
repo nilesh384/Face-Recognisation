@@ -26,6 +26,7 @@ class SearchMatch(BaseModel):
     source: str
     consent_status: str
     thumbnail_url: str | None
+    details: dict | None = None  # PersonDetails as dict
 
 
 class SearchResponse(BaseModel):

@@ -33,7 +33,13 @@ def test_confidence_low() -> None:
 # vector_search grouping logic (mocked DB)
 # ---------------------------------------------------------------------------
 
-def _make_row(identity_id: uuid.UUID, name: str, score: float, image_path: str | None = None):
+def _make_row(
+    identity_id: uuid.UUID,
+    name: str,
+    score: float,
+    image_path: str | None = None,
+    image_id: uuid.UUID | None = None,
+):
     row = mock.MagicMock()
     row.identity_id = identity_id
     row.name = name
@@ -41,6 +47,7 @@ def _make_row(identity_id: uuid.UUID, name: str, score: float, image_path: str |
     row.consent_status = "dataset_license"
     row.score = score
     row.image_path = image_path
+    row.image_id = image_id
     return row
 
 
@@ -48,8 +55,9 @@ def _make_row(identity_id: uuid.UUID, name: str, score: float, image_path: str |
 async def test_vector_search_groups_by_identity() -> None:
     """Multiple embeddings for same identity → only best score returned."""
     iid = uuid.uuid4()
+    image_id = uuid.uuid4()
     rows = [
-        _make_row(iid, "Alice", 0.80),
+        _make_row(iid, "Alice", 0.80, image_id=image_id),
         _make_row(iid, "Alice", 0.70),  # same identity, lower score
         _make_row(uuid.uuid4(), "Bob", 0.60),
     ]
@@ -67,6 +75,7 @@ async def test_vector_search_groups_by_identity() -> None:
     assert len(matches) == 2
     alice = next(m for m in matches if m.name == "Alice")
     assert alice.score == pytest.approx(0.80)  # best score kept
+    assert alice.image_id == image_id
 
 
 @pytest.mark.asyncio

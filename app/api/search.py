@@ -24,7 +24,6 @@ from app.services.search import (
     save_search,
     vector_search,
 )
-from app.storage.local import get_storage
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -88,7 +87,6 @@ async def search_faces(
         query_image_id=query_image_id,
     )
 
-    storage = get_storage()
     matched = len(matches) > 0
     result_items = [
         SearchMatch(
@@ -99,7 +97,8 @@ async def search_faces(
             confidence=confidence_band(m.score),
             source=m.source,
             consent_status=m.consent_status,
-            thumbnail_url=storage.url(m.image_path) if m.image_path else None,
+            thumbnail_url=f"/gallery/images/{m.image_id}" if m.image_id else None,
+            details=m.metadata_,
         )
         for i, m in enumerate(matches)
     ]
@@ -144,7 +143,6 @@ async def get_search(
     )
     rows = results_q.all()
 
-    storage = get_storage()
     result_items = [
         SearchMatch(
             rank=sr.rank,
@@ -155,6 +153,7 @@ async def get_search(
             source=identity.source,
             consent_status=identity.consent_status,
             thumbnail_url=None,
+            details=identity.metadata_,
         )
         for sr, identity in rows
     ]

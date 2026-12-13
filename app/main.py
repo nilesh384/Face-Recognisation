@@ -55,12 +55,14 @@ def create_app() -> FastAPI:
     from app.api.auth import router as auth_router
     from app.api.detect import router as detect_router
     from app.api.gallery import router as gallery_router
+    from app.api.ingest import router as ingest_router
     from app.api.search import router as search_router
     from app.api.cases import router as cases_router
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(detect_router)
     app.include_router(gallery_router)
+    app.include_router(ingest_router)
     app.include_router(search_router)
     app.include_router(cases_router)
 

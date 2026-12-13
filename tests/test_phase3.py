@@ -107,6 +107,102 @@ async def test_create_identity_calls_db() -> None:
 
 
 @pytest.mark.asyncio
+async def test_update_identity_merges_only_provided_details() -> None:
+    from app.schemas.gallery import IdentityUpdate, PersonDetails
+    from app.services.gallery import update_identity
+
+    db = _make_db_session()
+    identity = mock.MagicMock()
+    identity.metadata_ = {
+        "aliases": ["A. Person"],
+        "id_numbers": {"passport": "X123"},
+    }
+
+    await update_identity(
+        db,
+        identity,
+        IdentityUpdate(details=PersonDetails(nationality="Canadian")),
+    )
+
+    assert identity.metadata_ == {
+        "aliases": ["A. Person"],
+        "id_numbers": {"passport": "X123"},
+        "nationality": "Canadian",
+    }
+
+
+@pytest.mark.asyncio
+async def test_update_identity_can_clear_details_field() -> None:
+    from app.schemas.gallery import IdentityUpdate, PersonDetails
+    from app.services.gallery import update_identity
+
+    db = _make_db_session()
+    identity = mock.MagicMock()
+    identity.metadata_ = {"aliases": ["A. Person"], "nationality": "Canadian"}
+
+    await update_identity(
+        db,
+        identity,
+        IdentityUpdate(details=PersonDetails(aliases=[], nationality=None)),
+    )
+
+    assert identity.metadata_ == {"aliases": []}
+
+
+@pytest.mark.asyncio
+async def test_ingest_updates_details_for_existing_identity() -> None:
+    from fastapi import UploadFile
+
+    from app.api.ingest import start_ingest
+    from app.schemas.gallery import IdentityUpdate
+
+    identity_id = uuid.uuid4()
+    identity = mock.MagicMock()
+    identity.id = identity_id
+    identity.name = "Existing Person"
+    job = mock.MagicMock(id="job-id")
+
+    def close_background_task(coro: object) -> None:
+        coro.close()  # type: ignore[union-attr]
+
+    with (
+        mock.patch(
+            "app.api.ingest.gallery_svc.get_identity",
+            new_callable=mock.AsyncMock,
+            return_value=identity,
+        ),
+        mock.patch(
+            "app.api.ingest.gallery_svc.update_identity",
+            new_callable=mock.AsyncMock,
+            return_value=identity,
+        ) as update_identity_mock,
+        mock.patch("app.api.ingest.create_job", return_value=job),
+        mock.patch(
+            "app.api.ingest.asyncio.create_task",
+            side_effect=close_background_task,
+        ),
+    ):
+        response = await start_ingest(
+            files=[UploadFile(filename="portrait.jpg", file=io.BytesIO(_make_jpeg()))],
+            name="Existing Person",
+            source="upload",
+            consent_status="explicit_consent",
+            details='{"nationality": "Canadian"}',
+            identity_id=identity_id,
+            db=_make_db_session(),
+            engine=mock.MagicMock(),
+            current_user=mock.MagicMock(),
+        )
+
+    update_identity_mock.assert_awaited_once()
+    args = update_identity_mock.await_args.args
+    assert args[1] is identity
+    assert isinstance(args[2], IdentityUpdate)
+    assert args[2].details.nationality == "Canadian"
+    assert response["identity_id"] == str(identity_id)
+
+
+@pytest.mark.asyncio
 async def test_add_embedding_no_image() -> None:
     from app.services.gallery import add_embedding
 
@@ -312,3 +408,29 @@ async def test_gallery_upload_rejects_multi_face_image() -> None:
 
     assert exc_info.value.status_code == 422
     add_embedding.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_gallery_image_route_returns_authenticated_image_content() -> None:
+    from app.api.gallery import get_gallery_image
+
+    image_id = uuid.uuid4()
+    image = mock.MagicMock()
+    image.storage_path = "ab/portrait.jpg"
+    result = mock.MagicMock()
+    result.scalar_one_or_none.return_value = image
+    db = _make_db_session()
+    db.execute.return_value = result
+    storage = mock.AsyncMock()
+    storage.load.return_value = _make_jpeg()
+
+    with mock.patch("app.api.gallery.get_storage", return_value=storage):
+        response = await get_gallery_image(
+            image_id,
+            db,
+            mock.MagicMock(),
+        )
+
+    assert response.body == _make_jpeg()
+    assert response.media_type == "image/jpeg"
+    storage.load.assert_awaited_once_with(image.storage_path)

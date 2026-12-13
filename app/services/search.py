@@ -46,6 +46,8 @@ class RawMatch:
     consent_status: str
     score: float
     image_path: str | None
+    image_id: uuid.UUID | None = None
+    metadata_: dict | None = None
 
 
 async def vector_search(
@@ -64,7 +66,9 @@ async def vector_search(
             i.name        AS name,
             i.source      AS source,
             i.consent_status AS consent_status,
+            i.metadata    AS metadata_,
             img.storage_path AS image_path,
+            img.id        AS image_id,
             1 - (fe.embedding <=> CAST(:embedding AS vector)) AS score
         FROM face_embeddings fe
         JOIN identities i ON i.id = fe.identity_id
@@ -96,6 +100,8 @@ async def vector_search(
                 consent_status=row.consent_status,
                 score=float(row.score),
                 image_path=row.image_path,
+                image_id=row.image_id,
+                metadata_=row.metadata_,
             )
 
     # Sort by score descending, take top_k
